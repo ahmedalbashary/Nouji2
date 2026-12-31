@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171714"><title>Afterimage — Art Scanner</title>
+<style>
+:root{color-scheme:dark;--bg:#171714;--panel:#22221e;--ink:#f3f0e8;--muted:#aaa79d;--line:#49483f;--accent:#d9ff70}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -15%,#38372c 0,#171714 55%);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{width:min(100%,760px);margin:auto;padding:28px 18px 40px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}.brand{font-size:12px;letter-spacing:.22em;text-transform:uppercase;font-weight:750}.edition{color:var(--muted);font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+h1{font-family:Georgia,serif;font-size:clamp(38px,8vw,64px);font-weight:400;line-height:.98;letter-spacing:-.045em;margin:0 0 12px}.intro{color:#c3c0b5;line-height:1.55;max-width:540px;font-size:14px;margin:0 0 22px}.stage{background:#090909;border:1px solid #48473e;border-radius:18px;overflow:hidden;position:relative;min-height:250px;display:flex;align-items:center;justify-content:center}.stage canvas{display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;touch-action:manipulation}.empty{padding:52px 20px;text-align:center;color:#c8c5b9}.empty .eye{font-size:34px;margin-bottom:14px}.empty strong{display:block;font-family:Georgia,serif;font-size:25px;font-weight:400;margin-bottom:8px}.empty span{font-size:12px;color:#969387;line-height:1.5}.hud{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}.pill{background:#111d;color:#f5f2e9;border:1px solid #ffffff30;border-radius:99px;padding:7px 10px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;backdrop-filter:blur(10px)}.controls{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}.btn{border:1px solid var(--line);border-radius:11px;padding:14px 12px;background:#272720;color:var(--ink);font:600 12px inherit;letter-spacing:.02em;cursor:pointer;min-height:47px}.btn.primary{background:var(--accent);border-color:var(--accent);color:#171714}.btn:disabled{opacity:.4;cursor:not-allowed}.btn:active{transform:scale(.99)}.status{min-height:22px;color:#b8b5aa;font-size:12px;margin:12px 2px 0}.guide{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:22px}.step{border-top:1px solid var(--line);padding-top:11px;color:#aaa79d;font-size:11px;line-height:1.45}.step b{display:block;color:#ece9df;font-size:11px;margin-bottom:5px;letter-spacing:.08em;text-transform:uppercase}.foot{margin-top:25px;border-top:1px solid #34342d;padding-top:14px;color:#77756b;font-size:10px;line-height:1.5}.foot strong{color:#aaa79d;font-weight:600}
+@media(max-width:480px){main{padding:20px 13px 30px}.controls{gap:7px}.btn{padding:13px 8px;font-size:11px}.guide{gap:7px}.stage{border-radius:14px}}
+</style></head>
+<body><main>
+<div class="top"><div class="brand">AFTERIMAGE / STUDIO</div><div class="edition">An optical art experience</div></div>
+<h1>See what<br>is hidden.</h1>
+<p class="intro">Point your camera at the artwork. Mark its four corners, then reveal the hidden image with a live colour inversion — while the rest of the room stays untouched.</p>
+<div class="stage" id="stage">
+ <div class="empty" id="empty"><div class="eye">◉</div><strong>Your view, transformed.</strong><span>Start the camera to begin the experience.<br>Camera access works on HTTPS or localhost.</span></div>
+ <canvas id="view" hidden aria-label="Live camera view. Tap the four corners of the artwork."></canvas>
+ <div class="hud" id="hud" hidden><span class="pill" id="mode">LIVE CAMERA</span><span class="pill" id="counter">0 / 4 CORNERS</span></div>
+</div>
+<div class="controls">
+ <button class="btn primary" id="start">Open camera</button>
+ <button class="btn" id="switch" disabled>Switch camera</button>
+ <button class="btn" id="reset" disabled>Reset corners</button>
+ <button class="btn" id="capture" disabled>Capture artwork ↓</button>
+</div>
+<div class="status" id="status" aria-live="polite">Tip: keep the artwork fully visible and avoid glare.</div>
+<div class="guide"><div class="step"><b>01 / Frame</b>Place the artwork inside the camera view.</div><div class="step"><b>02 / Outline</b>Tap its four corners in order, clockwise.</div><div class="step"><b>03 / Reveal</b>The negative effect appears only inside your outline. Capture the result.</div></div>
+<div class="foot"><strong>Privacy:</strong> the camera feed is processed locally in your browser. No photos or video are uploaded. Allow camera access when prompted.</div>
+<video id="video" autoplay playsinline muted hidden></video>
+</main>
+<script>
+const video=document.getElementById('video'),canvas=document.getElementById('view'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+const empty=document.getElementById('empty'),hud=document.getElementById('hud'),statusEl=document.getElementById('status'),counter=document.getElementById('counter'),mode=document.getElementById('mode');
+const startBtn=document.getElementById('start'),switchBtn=document.getElementById('switch'),resetBtn=document.getElementById('reset'),captureBtn=document.getElementById('capture');
+let stream=null,facing='environment',corners=[],raf=0,lastFrame=0,ready=false;
+function say(s){statusEl.textContent=s}
+async function openCamera(){try{if(stream)stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:960}}});video.srcObject=stream;await video.play();canvas.width=video.videoWidth;canvas.height=video.videoHeight;ready=true;empty.hidden=true;canvas.hidden=false;hud.hidden=false;startBtn.textContent='Restart camera';switchBtn.disabled=false;resetBtn.disabled=false;captureBtn.disabled=false;corners=[];say('Camera ready. Tap the four corners of the artwork, clockwise.');cancelAnimationFrame(raf);drawLoop();}catch(e){say(e.name==='NotAllowedError'?'Camera permission was blocked. Allow camera access in your browser settings, then try again.':'Could not open the camera. Use HTTPS and check that no other app is using it.');}}
+function insidePoly(x,y,p){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){if(((p[i].y>y)!==(p[j].y>y))&&(x<(p[j].x-p[i].x)*(y-p[i].y)/(p[j].y-p[i].y)+p[i].x))c=!c;}return c}
+function drawLoop(ts=0){if(!ready)return;raf=requestAnimationFrame(drawLoop);if(ts-lastFrame<38)return;lastFrame=ts;const w=canvas.width,h=canvas.height;ctx.drawImage(video,0,0,w,h);
+ if(corners.length===4){let frame=ctx.getImageData(0,0,w,h),d=frame.data;let minX=Math.max(0,Math.floor(Math.min(...corners.map(p=>p.x)))),maxX=Math.min(w-1,Math.ceil(Math.max(...corners.map(p=>p.x))));let minY=Math.max(0,Math.floor(Math.min(...corners.map(p=>p.y)))),maxY=Math.min(h-1,Math.ceil(Math.max(...corners.map(p=>p.y))));for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){if(insidePoly(x,y,corners)){let i=(y*w+x)*4;d[i]=255-d[i];d[i+1]=255-d[i+1];d[i+2]=255-d[i+2];}}ctx.putImageData(frame,0,0);mode.textContent='REVEAL ACTIVE';}else mode.textContent='OUTLINE ARTWORK';
+ if(corners.length){ctx.save();ctx.lineWidth=Math.max(3,w/360);ctx.strokeStyle='#d9ff70';ctx.fillStyle='#d9ff70';ctx.beginPath();corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));if(corners.length===4)ctx.closePath();ctx.stroke();corners.forEach((p,i)=>{ctx.beginPath();ctx.arc(p.x,p.y,Math.max(7,w/100),0,Math.PI*2);ctx.fill();ctx.fillStyle='#171714';ctx.font=`bold ${Math.max(13,w/55)}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),p.x,p.y);ctx.fillStyle='#d9ff70';});ctx.restore();}}
+canvas.addEventListener('click',e=>{if(!ready||corners.length>=4)return;const r=canvas.getBoundingClientRect();corners.push({x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height});counter.textContent=`${corners.length} / 4 CORNERS`;if(corners.length===4)say('The artwork is revealed. Adjust the framing if needed, or capture your image.');else say(`Corner ${corners.length} marked. Continue clockwise around the artwork.`);});
+startBtn.addEventListener('click',openCamera);switchBtn.addEventListener('click',()=>{facing=facing==='environment'?'user':'environment';openCamera()});resetBtn.addEventListener('click',()=>{corners=[];counter.textContent='0 / 4 CORNERS';mode.textContent='OUTLINE ARTWORK';say('Outline cleared. Tap the four corners clockwise.');});
+captureBtn.addEventListener('click',()=>{if(!ready)return;const a=document.createElement('a');a.download='afterimage-artwork.png';a.href=canvas.toDataURL('image/png');a.click();say('Your transformed artwork has been saved to your device.');});
+if(!navigator.mediaDevices?.getUserMedia){startBtn.disabled=true;say('This browser does not support camera access. Try the latest Chrome or Safari.');}
+window.addEventListener('pagehide',()=>{if(stream)stream.getTracks().forEach(t=>t.stop());cancelAnimationFrame(raf)});
+</script></body></html>
